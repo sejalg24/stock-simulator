@@ -4,7 +4,7 @@ const jwt = require("jsonwebtoken");
 const authMiddleware =
   require("../middleware/authMiddleware");
 const User = require("../models/User");
-
+const Wallet = require("../models/Wallet");
 const router = express.Router();
 
 const generateAccessToken = (userId) => {
@@ -51,7 +51,10 @@ router.post("/register", async (req, res) => {
       email,
       password: hashedPassword,
     });
-
+     await Wallet.create({
+  userId: user._id,
+  balance: 100000,
+});
     res.status(201).json({
       message: "User registered",
       userId: user._id,

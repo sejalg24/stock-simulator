@@ -33,7 +33,7 @@ function Login() {
 
       login(res.data.user,res.data.accessToken);
 
-      navigate("/home");
+      navigate("/Home");
     } catch (err) {
       console.log(err);
       alert("Login Failed");
