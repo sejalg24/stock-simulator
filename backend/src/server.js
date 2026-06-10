@@ -11,7 +11,7 @@ const connectDB =
 const authRoutes =
   require("./routes/auth");
 const portfolioRoutes = require("./routes/portfolioRoutes");
-
+const orderRoutes = require("./routes/orderRoutes");
 
 const app = express();
 
@@ -20,7 +20,7 @@ connectDB();
 
 app.use(
   cors({
-    origin: "http://localhost:5174",
+    origin: "http://localhost:5173",
     credentials: true,
   })
 );
@@ -34,6 +34,8 @@ app.use(
   authRoutes
 );
 app.use("/api/portfolio", portfolioRoutes);
+
+app.use("/api/orders", orderRoutes);
 
 app.get("/", (req, res) => {
   res.send(

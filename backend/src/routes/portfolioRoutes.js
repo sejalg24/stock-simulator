@@ -18,4 +18,5 @@ router.get("/orders", authMiddleware, getOrders);
 
 router.get("/trades", authMiddleware, getTrades);
 
+
 module.exports = router;

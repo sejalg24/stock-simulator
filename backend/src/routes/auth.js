@@ -191,7 +191,7 @@ router.get(
   async (req, res) => {
     try {
       const user = await User.findById(
-        req.userId
+        req.user.id
       ).select("-password -refreshToken");
 
       if (!user) {
