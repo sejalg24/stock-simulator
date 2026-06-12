@@ -1,116 +1,270 @@
+const Trade = require("../models/Trade");
 const Order = require("../models/Order");
+const Holding = require("../models/Holding");
+const Wallet = require("../models/Wallet");
+const { getIO } = require("../socket/socket");
 
-/**
- * GLOBAL ORDER BOOK (symbol-wise isolation)
- */
-const orderBook = {};
+const {
+  getBook,
+} = require("./OrderBook");
 
-/**
- * Get best price from a side of book
- */
-function getBestPrice(book, type) {
-  const prices = Array.from(book[type].keys()).map(Number);
+const updatePortfolio = async ({
+  buyerId,
+  sellerId,
+  symbol,
+  tradeQty,
+  tradePrice,
+}) => {
+  const tradeValue =
+    tradeQty * tradePrice;
 
-  if (prices.length === 0) return null;
-
-  if (type === "SELL") return Math.min(...prices); // best ask
-  if (type === "BUY") return Math.max(...prices);  // best bid
-}
-
-/**
- * Add order to book
- */
-function addToBook(book, order) {
-  const side = book[order.type];
-
-  if (!side.has(order.price)) {
-    side.set(order.price, []);
-  }
-
-  side.get(order.price).push(order);
-}
-
-/**
- * MAIN MATCHING ENGINE
- */
-async function matchOrder(order) {
-  const { symbol } = order;
-
-  // 1. create book for symbol if not exists
-  if (!orderBook[symbol]) {
-    orderBook[symbol] = {
-      BUY: new Map(),
-      SELL: new Map(),
-    };
-  }
-
-  const book = orderBook[symbol];
-
-  const opposite = order.type === "BUY" ? "SELL" : "BUY";
-
-  // 2. try matching
-  while (order.quantity > 0) {
-    const bestPrice = getBestPrice(book, opposite);
-
-    if (!bestPrice) break;
-
-    // price condition check
-    if (
-      (order.type === "BUY" && bestPrice > order.price) ||
-      (order.type === "SELL" && bestPrice < order.price)
-    ) {
-      break;
+  // Buyer wallet
+  await Wallet.findOneAndUpdate(
+    { userId: buyerId },
+    {
+      $inc: {
+        balance: -tradeValue,
+      },
     }
+  );
 
-    const queue = book[opposite].get(bestPrice);
-    const existingOrder = queue[0];
+  // Seller wallet
+  await Wallet.findOneAndUpdate(
+    { userId: sellerId },
+    {
+      $inc: {
+        balance: tradeValue,
+      },
+    }
+  );
 
-    const tradeQty = Math.min(order.quantity, existingOrder.quantity);
+  // Buyer holding
+  let buyerHolding =
+    await Holding.findOne({
+      userId: buyerId,
+      symbol,
+    });
 
-    order.quantity -= tradeQty;
-    existingOrder.quantity -= tradeQty;
+  if (!buyerHolding) {
+    await Holding.create({
+      userId: buyerId,
+      symbol,
+      quantity: tradeQty,
+      avgPrice: tradePrice,
+    });
+  } else {
+    const totalQty =
+      buyerHolding.quantity +
+      tradeQty;
 
-    // 3. update DB status (simple version)
-    await Order.updateMany(
-      { _id: { $in: [order._id, existingOrder._id] } },
-      { status: "EXECUTED" }
+    buyerHolding.avgPrice =
+      (
+        buyerHolding.quantity *
+          buyerHolding.avgPrice +
+        tradeQty *
+          tradePrice
+      ) / totalQty;
+
+    buyerHolding.quantity =
+      totalQty;
+
+    await buyerHolding.save();
+  }
+
+  // Seller holding
+  const sellerHolding =
+    await Holding.findOne({
+      userId: sellerId,
+      symbol,
+    });
+
+  if (sellerHolding) {
+    sellerHolding.quantity -=
+      tradeQty;
+
+    if (
+      sellerHolding.quantity <= 0
+    ) {
+      await sellerHolding.deleteOne();
+    } else {
+      await sellerHolding.save();
+    }
+  }
+};
+
+exports.matchOrder = async (
+  incomingOrder
+) => {
+  const {
+    buyBook,
+    sellBook,
+  } = getBook(
+    incomingOrder.symbol
+  );
+
+  const oppositeBook =
+    incomingOrder.type === "BUY"
+      ? sellBook
+      : buyBook;
+
+  while (
+    incomingOrder.remainingQty > 0 &&
+    oppositeBook.size() > 0
+  ) {
+    const bestOrder =
+      oppositeBook.peek();
+
+    const canMatch =
+      incomingOrder.type === "BUY"
+        ? incomingOrder.price >=
+          bestOrder.price
+        : incomingOrder.price <=
+          bestOrder.price;
+
+    if (!canMatch) break;
+
+    const tradeQty = Math.min(
+      incomingOrder.remainingQty,
+      bestOrder.remainingQty
     );
 
-    // 4. emit trade
-    if (global.io) {
-      global.io.emit("trade", {
-        symbol,
-        price: bestPrice,
+    const tradePrice =
+      bestOrder.price;
+
+    const trade =
+      await Trade.create({
+        symbol:
+          incomingOrder.symbol,
+
         quantity: tradeQty,
-        buyOrder: order.type === "BUY" ? order : existingOrder,
-        sellOrder: order.type === "SELL" ? order : existingOrder,
+
+        price: tradePrice,
+
+        totalAmount:
+          tradeQty *
+          tradePrice,
+
+        buyerId:
+          incomingOrder.type ===
+          "BUY"
+            ? incomingOrder.userId
+            : bestOrder.userId,
+
+        sellerId:
+          incomingOrder.type ===
+          "SELL"
+            ? incomingOrder.userId
+            : bestOrder.userId,
       });
+await updatePortfolio({
+  buyerId:
+    incomingOrder.type ===
+    "BUY"
+      ? incomingOrder.userId
+      : bestOrder.userId,
+
+  sellerId:
+    incomingOrder.type ===
+    "SELL"
+      ? incomingOrder.userId
+      : bestOrder.userId,
+
+  symbol:
+    incomingOrder.symbol,
+
+  tradeQty,
+
+  tradePrice,
+});
+    getIO().emit(
+      "tradeExecuted",
+      trade
+    );
+
+    incomingOrder.remainingQty -=
+      tradeQty;
+
+    bestOrder.remainingQty -=
+      tradeQty;
+
+    if (
+      incomingOrder.remainingQty ===
+      0
+    ) {
+      incomingOrder.status =
+        "FILLED";
+    } else {
+      incomingOrder.status =
+        "PARTIALLY_FILLED";
     }
 
-    // 5. cleanup filled order
-    if (existingOrder.quantity === 0) {
-      queue.shift();
+    if (
+      bestOrder.remainingQty === 0
+    ) {
+      bestOrder.status =
+        "FILLED";
+
+      oppositeBook.pop();
+    } else {
+      bestOrder.status =
+        "PARTIALLY_FILLED";
     }
 
-    if (queue.length === 0) {
-      book[opposite].delete(bestPrice);
+    await incomingOrder.save();
+
+    await Order.findByIdAndUpdate(
+      bestOrder._id,
+      {
+        remainingQty:
+          bestOrder.remainingQty,
+        status:
+          bestOrder.status,
+      }
+    );
+
+    getIO().emit(
+      "orderBookUpdated",
+      {
+        symbol:
+          incomingOrder.symbol,
+
+        buyOrders:
+          buyBook.heap,
+
+        sellOrders:
+          sellBook.heap,
+      }
+    );
+  }
+
+  if (
+    incomingOrder.remainingQty > 0
+  ) {
+    if (
+      incomingOrder.type ===
+      "BUY"
+    ) {
+      buyBook.push(
+        incomingOrder
+      );
+    } else {
+      sellBook.push(
+        incomingOrder
+      );
     }
-  }
 
-  // 6. remaining order goes to book
-  if (order.quantity > 0) {
-    addToBook(book, order);
-  }
+    getIO().emit(
+      "orderBookUpdated",
+      {
+        symbol:
+          incomingOrder.symbol,
 
-  // 7. emit orderbook update
-  if (global.io) {
-    global.io.emit("orderbook:update", {
-      symbol,
-      book,
-    });
-  }
-}
+        buyOrders:
+          buyBook.heap,
 
-module.exports = {
-  matchOrder,
+        sellOrders:
+          sellBook.heap,
+      }
+    );
+  }
 };

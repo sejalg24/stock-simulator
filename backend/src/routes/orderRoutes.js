@@ -5,23 +5,17 @@ const {
   placeOrder,
   getUserOrders,
   getOrderById,
+  getOrderBook,
 } = require("../controllers/orderController");
 
 const auth = require("../middleware/authMiddleware");
 
-/**
- * PLACE ORDER
- */
 router.post("/place", auth, placeOrder);
 
-/**
- * GET ALL USER ORDERS
- */
-router.get("/book", auth, getUserOrders);
+router.get("/", auth, getUserOrders);
 
-/**
- * GET SINGLE ORDER
- */
+router.get("/book", auth, getOrderBook);
+
 router.get("/:id", auth, getOrderById);
 
 module.exports = router;

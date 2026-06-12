@@ -1,5 +1,3 @@
-// models/Order.js
-
 const mongoose = require("mongoose");
 
 const orderSchema = new mongoose.Schema(
@@ -28,6 +26,12 @@ const orderSchema = new mongoose.Schema(
       min: 1,
     },
 
+    remainingQty: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+
     price: {
       type: Number,
       required: true,
@@ -36,8 +40,13 @@ const orderSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ["PENDING", "EXECUTED", "CANCELLED"],
-      default: "PENDING",
+      enum: [
+        "OPEN",
+        "PARTIALLY_FILLED",
+        "FILLED",
+        "CANCELLED",
+      ],
+      default: "OPEN",
     },
   },
   {

@@ -1,54 +1,137 @@
 const Order = require("../models/Order");
 const { matchOrder } = require("../services/matchingEngine");
 
-/**
- * PLACE ORDER
- * POST /api/orders/place
- */
+
+const Wallet = require("../models/Wallet");
+const Holding = require("../models/Holding");
+
 exports.placeOrder = async (req, res) => {
   try {
-    const { symbol, type, price, quantity } = req.body;
-
-    // validation
-    if (!symbol || !type || !price || !quantity) {
-      return res.status(400).json({
-        message: "Missing required fields",
-      });
-    }
-
-    // 1. create order in DB
-    const order = await Order.create({
-      userId: req.user.id,
-      symbol: symbol.toUpperCase(),
+    const {
+      symbol,
       type,
       price,
       quantity,
-      status: "PENDING",
-    });
+    } = req.body;
 
-    // 2. send to matching engine
+    if (
+      !symbol ||
+      !type ||
+      !price ||
+      !quantity
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Missing required fields",
+      });
+    }
+
+    if (
+      !["BUY", "SELL"].includes(
+        type
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Invalid order type",
+      });
+    }
+
+  
+
+    if (type === "BUY") {
+      const wallet =
+        await Wallet.findOne({
+          userId: req.user.id,
+        });
+
+      const requiredAmount =
+        price * quantity;
+
+      if (
+        !wallet ||
+        wallet.balance <
+          requiredAmount
+      ) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Insufficient balance",
+        });
+      }
+    }
+
+  
+
+    if (type === "SELL") {
+      const holding =
+        await Holding.findOne({
+          userId: req.user.id,
+          symbol:
+            symbol.toUpperCase(),
+        });
+
+      if (
+        !holding ||
+        holding.quantity <
+          quantity
+      ) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Insufficient holdings",
+        });
+      }
+    }
+
+    // ======================
+    // CREATE ORDER
+    // ======================
+
+    const order =
+      await Order.create({
+        userId: req.user.id,
+        symbol:
+          symbol.toUpperCase(),
+        type,
+        price,
+        quantity,
+        remainingQty:
+          quantity,
+        status: "OPEN",
+      });
+
     await matchOrder(order);
+
+    const updatedOrder =
+      await Order.findById(
+        order._id
+      );
 
     return res.status(201).json({
       success: true,
-      order,
+      order: updatedOrder,
     });
   } catch (err) {
-    console.log(err);
+    console.error(err);
+
     return res.status(500).json({
       success: false,
-      message: "Order placement failed",
+      message:
+        "Order placement failed",
     });
   }
 };
 
-/**
- * GET USER ORDERS
- * GET /api/orders
- */
+
+ 
 exports.getUserOrders = async (req, res) => {
   try {
-    const orders = await Order.find({ status: "PENDING" }).sort({
+    const orders = await Order.find({
+      userId: req.user.id,
+    }).sort({
       createdAt: -1,
     });
 
@@ -58,7 +141,44 @@ exports.getUserOrders = async (req, res) => {
     });
   } catch (err) {
     return res.status(500).json({
+      success: false,
       message: "Failed to fetch orders",
+    });
+  }
+};
+
+
+exports.getOrderBook = async (req, res) => {
+  try {
+    const buyOrders = await Order.find({
+      type: "BUY",
+      status: {
+        $in: ["OPEN", "PARTIALLY_FILLED"],
+      },
+    }).sort({
+      price: -1,
+      createdAt: 1,
+    });
+
+    const sellOrders = await Order.find({
+      type: "SELL",
+      status: {
+        $in: ["OPEN", "PARTIALLY_FILLED"],
+      },
+    }).sort({
+      price: 1,
+      createdAt: 1,
+    });
+
+    return res.json({
+      success: true,
+      buyOrders,
+      sellOrders,
+    });
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch order book",
     });
   }
 };
@@ -73,6 +193,7 @@ exports.getOrderById = async (req, res) => {
 
     if (!order) {
       return res.status(404).json({
+        success: false,
         message: "Order not found",
       });
     }
@@ -83,6 +204,7 @@ exports.getOrderById = async (req, res) => {
     });
   } catch (err) {
     return res.status(500).json({
+      success: false,
       message: "Error fetching order",
     });
   }
