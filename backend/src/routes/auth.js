@@ -6,7 +6,7 @@ const authMiddleware =
 const User = require("../models/User");
 const Wallet = require("../models/Wallet");
 const router = express.Router();
-
+const Holding = require("../models/Holding");
 const generateAccessToken = (userId) => {
   return jwt.sign(
     { id: userId },
@@ -55,6 +55,28 @@ router.post("/register", async (req, res) => {
   userId: user._id,
   balance: 100000,
 });
+
+await Holding.insertMany([
+  {
+    userId: user._id,
+    symbol: "AAPL",
+    quantity: 10,
+    avgPrice: 180,
+  },
+  {
+    userId: user._id,
+    symbol: "TSLA",
+    quantity: 5,
+    avgPrice: 250,
+  },
+  {
+    userId: user._id,
+    symbol: "GOOGL",
+    quantity: 3,
+    avgPrice: 140,
+  },
+]);
+
     res.status(201).json({
       message: "User registered",
       userId: user._id,

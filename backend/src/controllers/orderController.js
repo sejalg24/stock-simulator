@@ -1,7 +1,6 @@
 const Order = require("../models/Order");
 const { matchOrder } = require("../services/matchingEngine");
-
-
+const { getIO } = require("../socket/socket");
 const Wallet = require("../models/Wallet");
 const Holding = require("../models/Holding");
 
@@ -102,8 +101,10 @@ exports.placeOrder = async (req, res) => {
           quantity,
         status: "OPEN",
       });
-
-    await matchOrder(order);
+      getIO().emit("newOrder",order);
+    setImmediate(() => {
+  matchOrder(order);
+});
 
     const updatedOrder =
       await Order.findById(

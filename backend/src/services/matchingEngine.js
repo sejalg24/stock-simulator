@@ -222,7 +222,9 @@ await updatePortfolio({
       }
     );
 
-    getIO().emit(
+   
+  }
+   getIO().emit(
       "orderBookUpdated",
       {
         symbol:
@@ -235,8 +237,6 @@ await updatePortfolio({
           sellBook.heap,
       }
     );
-  }
-
   if (
     incomingOrder.remainingQty > 0
   ) {
@@ -253,18 +253,6 @@ await updatePortfolio({
       );
     }
 
-    getIO().emit(
-      "orderBookUpdated",
-      {
-        symbol:
-          incomingOrder.symbol,
 
-        buyOrders:
-          buyBook.heap,
-
-        sellOrders:
-          sellBook.heap,
-      }
-    );
   }
 };

@@ -18,21 +18,26 @@ export default function OrderForm({
 
   const placeOrder = async () => {
     try {
-      await api.post("/orders/place", {
-        symbol,
-        type,
-        price: Number(price),
-        quantity: Number(quantity),
-      });
+       console.log("Before API");
+    const res = await api.post("/orders/place", {
+  symbol,
+  type,
+  price: Number(price),
+  quantity: Number(quantity),
+});
 
+     console.log("After API", res.data);
       setPrice("");
       setQuantity("");
 
       refreshOrderBook();
 
     } catch (err) {
-      console.log(err);
-    }
+  alert(
+    err.response?.data?.message ||
+    "Failed to place order"
+  );
+}
   };
 
   return (
