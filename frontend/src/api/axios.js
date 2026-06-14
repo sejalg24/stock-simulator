@@ -1,7 +1,7 @@
 import axios from "axios";
 
 const api = axios.create({
-  baseURL: "https://your-backend.onrender.com/api",
+  baseURL: "https://stock-simulator-v0u3.onrender.com/api",
   withCredentials: true,
 });
 

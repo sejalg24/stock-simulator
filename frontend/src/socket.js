@@ -1,7 +1,7 @@
 import { io } from "socket.io-client";
 
 const socket = io(
-  "https://your-backend.onrender.com",
+  "https://stock-simulator-v0u3.onrender.com",
   {
     withCredentials: true,
   }
