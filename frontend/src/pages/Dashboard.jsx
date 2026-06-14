@@ -17,10 +17,15 @@ export default function Dashboard() {
 
   const [trades, setTrades] = useState([]);
 
-
   const fetchOrderBook = async () => {
     try {
       const res = await api.get("/orders/book");
+
+      console.log(
+        "BOOK COUNTS",
+        res.data.buyOrders?.length || 0,
+        res.data.sellOrders?.length || 0
+      );
 
       setBuyOrders(res.data.buyOrders || []);
       setSellOrders(res.data.sellOrders || []);
@@ -38,7 +43,7 @@ export default function Dashboard() {
     }
   };
 
-  const loadDashboard = async () => {
+  const fetchPortfolio = async () => {
     try {
       const [walletRes, holdingsRes] = await Promise.all([
         api.get("/portfolio/wallet"),
@@ -47,31 +52,39 @@ export default function Dashboard() {
 
       setWallet(walletRes.data);
       setHoldings(holdingsRes.data);
+    } catch (err) {
+      console.log(err);
+    }
+  };
 
-      await fetchOrderBook();
-      await fetchTrades();
+  const loadDashboard = async () => {
+    try {
+      await Promise.all([
+        fetchPortfolio(),
+        fetchOrderBook(),
+        fetchTrades(),
+      ]);
     } catch (err) {
       console.log("Dashboard load error:", err);
     }
   };
 
-
-
   useEffect(() => {
     loadDashboard();
 
-    const handleTrade = (trade) => {
+    const handleTrade = async (trade) => {
+      console.log("TRADE RECEIVED", trade);
+
       setTrades((prev) => [trade, ...prev]);
 
-   
-      fetchOrderBook();
+      // wallet + holdings refresh
+      await fetchPortfolio();
     };
 
-    const handleOrderBook = (book) => {
-      if (!book) return;
+    const handleOrderBook = async () => {
+      console.log("BOOK EVENT RECEIVED");
 
-      setBuyOrders(book.buyOrders || []);
-      setSellOrders(book.sellOrders || []);
+      await fetchOrderBook();
     };
 
     socket.on("tradeExecuted", handleTrade);
@@ -83,10 +96,18 @@ export default function Dashboard() {
     };
   }, []);
 
+  useEffect(() => {
+    socket.onAny((event, ...args) => {
+      console.log("SOCKET EVENT:", event, args);
+    });
+
+    return () => {
+      socket.offAny();
+    };
+  }, []);
 
   return (
     <div className="max-w-7xl mx-auto p-6">
-      {/* HEADER */}
       <div className="mb-6">
         <h1 className="text-3xl font-bold text-slate-800">
           Dashboard
@@ -96,16 +117,12 @@ export default function Dashboard() {
         </p>
       </div>
 
-      {/* GRID */}
       <div className="grid grid-cols-12 gap-6">
-        
-        {/* LEFT */}
         <div className="col-span-12 lg:col-span-3 space-y-6">
           <PortfolioCard wallet={wallet} />
           <HoldingsTable holdings={holdings} />
         </div>
 
-        {/* CENTER */}
         <div className="col-span-12 lg:col-span-6 space-y-6">
           <OrderForm refreshOrderBook={fetchOrderBook} />
 
@@ -115,11 +132,9 @@ export default function Dashboard() {
           />
         </div>
 
-        {/* RIGHT */}
         <div className="col-span-12 lg:col-span-3">
           <RecentTrades trades={trades} />
         </div>
-
       </div>
     </div>
   );

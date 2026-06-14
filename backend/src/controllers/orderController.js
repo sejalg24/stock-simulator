@@ -3,7 +3,7 @@ const { matchOrder } = require("../services/matchingEngine");
 const { getIO } = require("../socket/socket");
 const Wallet = require("../models/Wallet");
 const Holding = require("../models/Holding");
-
+const {removeOrder} = require("../services/OrderBook")
 exports.placeOrder = async (req, res) => {
   try {
     const {
@@ -184,10 +184,48 @@ exports.getOrderBook = async (req, res) => {
   }
 };
 
-/**
- * GET ORDER BY ID
- * GET /api/orders/:id
- */
+exports.cancelOrder = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const { orderId } = req.params;
+
+    const order = await Order.findOne({
+      _id: orderId,
+      userId,
+    });
+
+    if (!order) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+
+    if (order.status === "FILLED") {
+      return res.status(400).json({
+        message: "Cannot cancel filled order",
+      });
+    }
+
+    if (order.status === "CANCELLED") {
+      return res.status(400).json({
+        message: "Already cancelled",
+      });
+    }
+
+    order.status = "CANCELLED";
+    order.remainingQty = 0;
+
+    await order.save();
+    removeOrder(order.symbol, order._id);
+    return res.json({
+      message: "Order cancelled successfully",
+      order,
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: "Server error" });
+  }
+};
+
+
 exports.getOrderById = async (req, res) => {
   try {
     const order = await Order.findById(req.params.id);

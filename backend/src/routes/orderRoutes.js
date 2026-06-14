@@ -5,7 +5,7 @@ const {
   placeOrder,
   getUserOrders,
   getOrderById,
-  getOrderBook,
+  getOrderBook, cancelOrder
 } = require("../controllers/orderController");
 
 const auth = require("../middleware/authMiddleware");

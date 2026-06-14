@@ -111,8 +111,7 @@ exports.matchOrder = async (
     incomingOrder.remainingQty > 0 &&
     oppositeBook.size() > 0
   ) {
-    const bestOrder =
-      oppositeBook.peek();
+    const bestOrder = oppositeBook.peek();
 
     const canMatch =
       incomingOrder.type === "BUY"
@@ -224,19 +223,6 @@ await updatePortfolio({
 
    
   }
-   getIO().emit(
-      "orderBookUpdated",
-      {
-        symbol:
-          incomingOrder.symbol,
-
-        buyOrders:
-          buyBook.heap,
-
-        sellOrders:
-          sellBook.heap,
-      }
-    );
   if (
     incomingOrder.remainingQty > 0
   ) {
@@ -255,4 +241,17 @@ await updatePortfolio({
 
 
   }
+  getIO().emit(
+      "orderBookUpdated",
+      {
+        symbol:
+          incomingOrder.symbol,
+
+        buyOrders:
+          buyBook.heap,
+
+        sellOrders:
+          sellBook.heap,
+      }
+    );
 };
