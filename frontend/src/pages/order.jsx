@@ -1,14 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import api from "../api/axios";
+
+const STATUS_FILTERS = ["ALL", "OPEN", "PARTIALLY_FILLED", "FILLED", "CANCELLED"];
 
 export default function OrdersPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState(null);
-
-  useEffect(() => {
-    fetchOrders();
-  }, []);
+  const [statusFilter, setStatusFilter] = useState("ALL");
 
   const fetchOrders = async () => {
     try {
@@ -21,172 +20,153 @@ export default function OrdersPage() {
     }
   };
 
+  useEffect(() => {
+    void fetchOrders();
+  }, []);
+
   const handleCancelOrder = async (orderId) => {
     try {
       setCancellingId(orderId);
-
       await api.patch(`/orders/cancel/${orderId}`);
 
-      // Instant UI update
       setOrders((prev) =>
         prev.map((order) =>
           order._id === orderId
-            ? {
-                ...order,
-                status: "CANCELLED",
-                remainingQty: 0,
-              }
+            ? { ...order, status: "CANCELLED", remainingQty: 0 }
             : order
         )
       );
     } catch (err) {
       console.error("Failed to cancel order", err);
-      alert(
-        err?.response?.data?.message ||
-          "Failed to cancel order"
-      );
     } finally {
       setCancellingId(null);
     }
   };
 
+  const filteredOrders = useMemo(() => {
+    if (statusFilter === "ALL") return orders;
+    return orders.filter((o) => o.status === statusFilter);
+  }, [orders, statusFilter]);
+
   const getStatusClass = (status) => {
     switch (status) {
       case "FILLED":
-        return "bg-green-100 text-green-700";
-
+        return "bg-emerald-500/15 text-emerald-400 border-emerald-500/30";
       case "PARTIALLY_FILLED":
-        return "bg-yellow-100 text-yellow-700";
-
+        return "bg-amber-500/15 text-amber-400 border-amber-500/30";
       case "CANCELLED":
-        return "bg-red-100 text-red-700";
-
+        return "bg-rose-500/15 text-rose-400 border-rose-500/30";
       default:
-        return "bg-blue-100 text-blue-700";
+        return "bg-cyan-500/15 text-cyan-400 border-cyan-500/30";
     }
   };
 
   if (loading) {
     return (
-      <div className="max-w-7xl mx-auto p-6 md:p-8">
+      <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-8 text-slate-400 text-sm">
         Loading orders...
       </div>
     );
   }
 
   return (
-    <div className="max-w-7xl mx-auto p-6 md:p-8">
-      <h1 className="text-2xl md:text-3xl font-bold mb-6">
-        My Orders
-      </h1>
+    <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-6 space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-white tracking-tight">
+            Order Blotter
+          </h1>
+          <p className="text-xs text-slate-400">
+            Track open limit orders, partial fills, and execution history
+          </p>
+        </div>
 
-      {orders.length === 0 ? (
-        <div className="bg-white rounded-xl shadow p-6">
-          No orders placed yet.
+        <div className="flex flex-wrap gap-1.5">
+          {STATUS_FILTERS.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => setStatusFilter(s)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                statusFilter === s
+                  ? "bg-emerald-500 text-slate-950"
+                  : "bg-slate-900 text-slate-400 border border-slate-800 hover:text-white"
+              }`}
+            >
+              {s.replace("_", " ")}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {filteredOrders.length === 0 ? (
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-10 text-center text-sm text-slate-400">
+          No orders match the selected filter.
         </div>
       ) : (
         <>
-          {/* ================= DESKTOP TABLE ================= */}
-          <div className="hidden md:block bg-white rounded-xl shadow overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-slate-100">
+          <div className="hidden md:block bg-slate-900/90 border border-slate-800 rounded-2xl overflow-x-auto shadow-xl">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-950/70 border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
                 <tr>
-                  <th className="p-4 text-left">
-                    Symbol
-                  </th>
-                  <th className="p-4 text-left">
-                    Type
-                  </th>
-                  <th className="p-4 text-left">
-                    Price
-                  </th>
-                  <th className="p-4 text-left">
-                    Quantity
-                  </th>
-                  <th className="p-4 text-left">
-                    Remaining
-                  </th>
-                  <th className="p-4 text-left">
-                    Status
-                  </th>
-                  <th className="p-4 text-left">
-                    Created
-                  </th>
-                  <th className="p-4 text-left">
-                    Action
-                  </th>
+                  <th className="p-4 text-left font-medium">Symbol</th>
+                  <th className="p-4 text-left font-medium">Side</th>
+                  <th className="p-4 text-right font-medium">Price</th>
+                  <th className="p-4 text-right font-medium">Qty</th>
+                  <th className="p-4 text-right font-medium">Remaining</th>
+                  <th className="p-4 text-left font-medium">Status</th>
+                  <th className="p-4 text-left font-medium">Created</th>
+                  <th className="p-4 text-right font-medium">Action</th>
                 </tr>
               </thead>
 
-              <tbody>
-                {orders.map((order) => (
-                  <tr
-                    key={order._id}
-                    className="border-t hover:bg-slate-50"
-                  >
-                    <td className="p-4 font-medium">
+              <tbody className="divide-y divide-slate-800/60">
+                {filteredOrders.map((order) => (
+                  <tr key={order._id} className="hover:bg-slate-800/40 transition">
+                    <td className="p-4 font-semibold text-white">
                       {order.symbol}
                     </td>
-
-                    <td
-                      className={`p-4 font-semibold ${
-                        order.type === "BUY"
-                          ? "text-green-600"
-                          : "text-red-600"
-                      }`}
-                    >
-                      {order.type}
-                    </td>
-
-                    <td className="p-4">
-                      ₹{order.price}
-                    </td>
-
-                    <td className="p-4">
-                      {order.quantity}
-                    </td>
-
-                    <td className="p-4">
-                      {order.remainingQty}
-                    </td>
-
                     <td className="p-4">
                       <span
-                        className={`px-3 py-1 rounded-full text-sm font-medium ${getStatusClass(
+                        className={`font-semibold text-xs px-2 py-0.5 rounded ${
+                          order.type === "BUY"
+                            ? "bg-emerald-500/15 text-emerald-400"
+                            : "bg-rose-500/15 text-rose-400"
+                        }`}
+                      >
+                        {order.type}
+                      </span>
+                    </td>
+                    <td className="p-4 text-right font-mono-num text-slate-200">
+                      ₹{Number(order.price).toFixed(2)}
+                    </td>
+                    <td className="p-4 text-right font-mono-num text-slate-200">
+                      {order.quantity}
+                    </td>
+                    <td className="p-4 text-right font-mono-num text-slate-400">
+                      {order.remainingQty}
+                    </td>
+                    <td className="p-4">
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${getStatusClass(
                           order.status
                         )}`}
                       >
                         {order.status}
                       </span>
                     </td>
-
-                    <td className="p-4 text-slate-500">
-                      {new Date(
-                        order.createdAt
-                      ).toLocaleString()}
+                    <td className="p-4 text-slate-400 text-xs font-mono-num">
+                      {new Date(order.createdAt).toLocaleString()}
                     </td>
-
-                    <td className="p-4">
-                      {(order.status ===
-                        "OPEN" ||
-                        order.status ===
-                          "PARTIALLY_FILLED") && (
+                    <td className="p-4 text-right">
+                      {(order.status === "OPEN" ||
+                        order.status === "PARTIALLY_FILLED") && (
                         <button
-                          disabled={
-                            cancellingId ===
-                            order._id
-                          }
-                          onClick={() =>
-                            handleCancelOrder(
-                              order._id
-                            )
-                          }
-                          className="bg-red-500 hover:bg-red-600 disabled:bg-slate-400 text-white px-3 py-1 rounded text-sm"
+                          disabled={cancellingId === order._id}
+                          onClick={() => handleCancelOrder(order._id)}
+                          className="bg-rose-500/15 hover:bg-rose-500 text-rose-400 hover:text-white border border-rose-500/30 disabled:opacity-50 px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer"
                         >
-                          {cancellingId ===
-                          order._id
-                            ? "Cancelling..."
-                            : "Cancel"}
+                          {cancellingId === order._id ? "Cancelling..." : "Cancel"}
                         </button>
                       )}
                     </td>
@@ -196,20 +176,29 @@ export default function OrdersPage() {
             </table>
           </div>
 
-          {/* ================= MOBILE CARDS ================= */}
-          <div className="md:hidden space-y-4">
-            {orders.map((order) => (
+          <div className="md:hidden space-y-3">
+            {filteredOrders.map((order) => (
               <div
                 key={order._id}
-                className="bg-white rounded-xl shadow p-4"
+                className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4"
               >
                 <div className="flex justify-between items-center mb-3">
-                  <h2 className="text-lg font-bold">
-                    {order.symbol}
-                  </h2>
-
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-bold text-white">
+                      {order.symbol}
+                    </h2>
+                    <span
+                      className={`text-[11px] font-semibold px-2 py-0.5 rounded ${
+                        order.type === "BUY"
+                          ? "bg-emerald-500/15 text-emerald-400"
+                          : "bg-rose-500/15 text-rose-400"
+                      }`}
+                    >
+                      {order.type}
+                    </span>
+                  </div>
                   <span
-                    className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusClass(
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${getStatusClass(
                       order.status
                     )}`}
                   >
@@ -217,70 +206,32 @@ export default function OrdersPage() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-sm">
+                <div className="grid grid-cols-2 gap-2 text-xs text-slate-300">
                   <p>
-                    <span className="text-slate-500">
-                      Type:
-                    </span>{" "}
-                    <span
-                      className={
-                        order.type === "BUY"
-                          ? "text-green-600 font-semibold"
-                          : "text-red-600 font-semibold"
-                      }
-                    >
-                      {order.type}
-                    </span>
+                    <span className="text-slate-500">Price:</span>{" "}
+                    <span className="font-mono-num">₹{order.price}</span>
                   </p>
-
                   <p>
-                    <span className="text-slate-500">
-                      Price:
-                    </span>{" "}
-                    ₹{order.price}
+                    <span className="text-slate-500">Qty:</span>{" "}
+                    <span className="font-mono-num">{order.quantity}</span>
                   </p>
-
                   <p>
-                    <span className="text-slate-500">
-                      Qty:
-                    </span>{" "}
-                    {order.quantity}
+                    <span className="text-slate-500">Remaining:</span>{" "}
+                    <span className="font-mono-num">{order.remainingQty}</span>
                   </p>
-
-                  <p>
-                    <span className="text-slate-500">
-                      Remaining:
-                    </span>{" "}
-                    {order.remainingQty}
-                  </p>
-
-                  <p className="col-span-2 text-slate-500 text-xs">
-                    {new Date(
-                      order.createdAt
-                    ).toLocaleString()}
+                  <p className="text-slate-500 font-mono-num">
+                    {new Date(order.createdAt).toLocaleDateString()}
                   </p>
                 </div>
 
-                {(order.status ===
-                  "OPEN" ||
-                  order.status ===
-                    "PARTIALLY_FILLED") && (
+                {(order.status === "OPEN" ||
+                  order.status === "PARTIALLY_FILLED") && (
                   <button
-                    disabled={
-                      cancellingId ===
-                      order._id
-                    }
-                    onClick={() =>
-                      handleCancelOrder(
-                        order._id
-                      )
-                    }
-                    className="mt-4 w-full bg-red-500 hover:bg-red-600 disabled:bg-slate-400 text-white py-2 rounded"
+                    disabled={cancellingId === order._id}
+                    onClick={() => handleCancelOrder(order._id)}
+                    className="mt-3 w-full bg-rose-500/15 hover:bg-rose-500 text-rose-400 hover:text-white border border-rose-500/30 py-2 rounded-xl text-xs font-semibold transition"
                   >
-                    {cancellingId ===
-                    order._id
-                      ? "Cancelling..."
-                      : "Cancel Order"}
+                    {cancellingId === order._id ? "Cancelling..." : "Cancel Order"}
                   </button>
                 )}
               </div>

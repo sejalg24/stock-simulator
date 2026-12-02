@@ -49,6 +49,10 @@ app.get("/", (req, res) => {
   res.send("Server Running");
 });
 
+app.get("/api/health", (req, res) => {
+  res.json({ status: "ok", uptime: process.uptime() });
+});
+
 io.on("connection", (socket) => {
   console.log("Connected:", socket.id);
 

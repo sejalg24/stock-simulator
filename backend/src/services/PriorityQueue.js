@@ -8,98 +8,61 @@ class PriorityQueue {
     return this.heap.length;
   }
 
+  isEmpty() {
+    return this.heap.length === 0;
+  }
+
   peek() {
-    return this.heap[0];
+    return this.heap[0] || null;
   }
 
   push(value) {
     this.heap.push(value);
-    this.heapifyUp();
+    this.heapifyUp(this.heap.length - 1);
   }
 
   pop() {
-    if (this.size() === 0) return null;
-
-    if (this.size() === 1) {
-      return this.heap.pop();
-    }
+    const n = this.heap.length;
+    if (n === 0) return null;
+    if (n === 1) return this.heap.pop();
 
     const top = this.heap[0];
-
     this.heap[0] = this.heap.pop();
-
-    this.heapifyDown();
-
+    this.heapifyDown(0);
     return top;
   }
 
-  heapifyUp() {
-    let index = this.heap.length - 1;
-
+  heapifyUp(index) {
+    const item = this.heap[index];
     while (index > 0) {
-      let parent = Math.floor((index - 1) / 2);
-
-      if (
-        this.compare(
-          this.heap[index],
-          this.heap[parent]
-        ) >= 0
-      )
-        break;
-
-      [
-        this.heap[index],
-        this.heap[parent],
-      ] = [
-        this.heap[parent],
-        this.heap[index],
-      ];
-
+      const parent = (index - 1) >> 1;
+      if (this.compare(item, this.heap[parent]) >= 0) break;
+      this.heap[index] = this.heap[parent];
       index = parent;
     }
+    this.heap[index] = item;
   }
 
-  heapifyDown() {
-    let index = 0;
+  heapifyDown(index) {
+    const n = this.heap.length;
+    const item = this.heap[index];
+    const half = n >> 1;
 
-    while (true) {
-      let smallest = index;
+    while (index < half) {
+      let best = (index << 1) + 1;
+      const right = best + 1;
 
-      const left = 2 * index + 1;
-      const right = 2 * index + 2;
-
-      if (
-        left < this.size() &&
-        this.compare(
-          this.heap[left],
-          this.heap[smallest]
-        ) < 0
-      ) {
-        smallest = left;
+      if (right < n && this.compare(this.heap[right], this.heap[best]) < 0) {
+        best = right;
       }
 
-      if (
-        right < this.size() &&
-        this.compare(
-          this.heap[right],
-          this.heap[smallest]
-        ) < 0
-      ) {
-        smallest = right;
-      }
+      if (this.compare(this.heap[best], item) >= 0) break;
 
-      if (smallest === index) break;
-
-      [
-        this.heap[index],
-        this.heap[smallest],
-      ] = [
-        this.heap[smallest],
-        this.heap[index],
-      ];
-
-      index = smallest;
+      this.heap[index] = this.heap[best];
+      index = best;
     }
+
+    this.heap[index] = item;
   }
 }
 

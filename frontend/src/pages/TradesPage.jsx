@@ -5,10 +5,6 @@ export default function TradesPage() {
   const [trades, setTrades] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchTrades();
-  }, []);
-
   const fetchTrades = async () => {
     try {
       const res = await api.get("/trades/my-trades");
@@ -20,61 +16,63 @@ export default function TradesPage() {
     }
   };
 
+  useEffect(() => {
+    void fetchTrades();
+  }, []);
+
   if (loading) {
     return (
-      <div className="max-w-7xl mx-auto p-6 md:p-8">
-        <div className="bg-white rounded-xl shadow p-6">
-          Loading trades...
-        </div>
+      <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-8 text-slate-400 text-sm">
+        Loading executed trades...
       </div>
     );
   }
 
   return (
-    <div className="max-w-7xl mx-auto p-6 md:p-8">
-      <h1 className="text-2xl md:text-3xl font-bold mb-6">
-        My Trades
-      </h1>
+    <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-6 space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-white tracking-tight">
+          Executed Trades
+        </h1>
+        <p className="text-xs text-slate-400">
+          Complete settlement history of your matched buy and sell fills
+        </p>
+      </div>
 
       {trades.length === 0 ? (
-        <div className="bg-white rounded-xl shadow p-6">
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-10 text-center text-sm text-slate-400">
           No trades executed yet.
         </div>
       ) : (
         <>
-          {/* ================= TABLE (DESKTOP) ================= */}
-          <div className="hidden md:block bg-white rounded-xl shadow overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-slate-100">
+          <div className="hidden md:block bg-slate-900/90 border border-slate-800 rounded-2xl overflow-x-auto shadow-xl">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-950/70 border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
                 <tr>
-                  <th className="p-4 text-left">Symbol</th>
-                  <th className="p-4 text-left">Quantity</th>
-                  <th className="p-4 text-left">Price</th>
-                  <th className="p-4 text-left">Total Amount</th>
-                  <th className="p-4 text-left">Executed At</th>
+                  <th className="p-4 text-left font-medium">Symbol</th>
+                  <th className="p-4 text-right font-medium">Quantity</th>
+                  <th className="p-4 text-right font-medium">Fill Price</th>
+                  <th className="p-4 text-right font-medium">Total Value</th>
+                  <th className="p-4 text-right font-medium">Executed At</th>
                 </tr>
               </thead>
 
-              <tbody>
+              <tbody className="divide-y divide-slate-800/60">
                 {trades.map((trade) => (
-                  <tr key={trade._id} className="border-t hover:bg-slate-50">
-                    <td className="p-4 font-medium">
+                  <tr key={trade._id} className="hover:bg-slate-800/40 transition">
+                    <td className="p-4 font-semibold text-white">
                       {trade.symbol}
                     </td>
-
-                    <td className="p-4">
+                    <td className="p-4 text-right font-mono-num text-slate-200">
                       {trade.quantity}
                     </td>
-
-                    <td className="p-4">
+                    <td className="p-4 text-right font-mono-num text-emerald-400 font-semibold">
                       ₹{trade.price?.toFixed(2)}
                     </td>
-
-                    <td className="p-4 font-medium">
+                    <td className="p-4 text-right font-mono-num text-slate-100 font-semibold">
                       ₹{trade.totalAmount?.toFixed(2)}
                     </td>
-
-                    <td className="p-4 text-slate-500">
+                    <td className="p-4 text-right text-slate-400 text-xs font-mono-num">
                       {new Date(trade.createdAt).toLocaleString()}
                     </td>
                   </tr>
@@ -83,45 +81,36 @@ export default function TradesPage() {
             </table>
           </div>
 
-          {/* ================= CARDS (MOBILE) ================= */}
-          <div className="md:hidden space-y-4">
+          <div className="md:hidden space-y-3">
             {trades.map((trade) => (
               <div
                 key={trade._id}
-                className="bg-white rounded-xl shadow p-4"
+                className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4"
               >
                 <div className="flex justify-between items-center mb-2">
-                  <h2 className="text-lg font-bold">
+                  <h2 className="text-base font-bold text-white">
                     {trade.symbol}
                   </h2>
-
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-slate-500 font-mono-num">
                     {new Date(trade.createdAt).toLocaleDateString()}
                   </span>
                 </div>
-
-                <div className="grid grid-cols-2 gap-2 text-sm">
+                <div className="grid grid-cols-2 gap-2 text-xs text-slate-300">
                   <p>
                     <span className="text-slate-500">Qty:</span>{" "}
-                    {trade.quantity}
+                    <span className="font-mono-num">{trade.quantity}</span>
                   </p>
-
                   <p>
                     <span className="text-slate-500">Price:</span>{" "}
-                    ₹{trade.price?.toFixed(2)}
-                  </p>
-
-                  <p className="col-span-2">
-                    <span className="text-slate-500">
-                      Total:
-                    </span>{" "}
-                    <span className="font-semibold">
-                      ₹{trade.totalAmount?.toFixed(2)}
+                    <span className="font-mono-num text-emerald-400">
+                      ₹{trade.price?.toFixed(2)}
                     </span>
                   </p>
-
-                  <p className="col-span-2 text-slate-500 text-xs">
-                    {new Date(trade.createdAt).toLocaleString()}
+                  <p className="col-span-2">
+                    <span className="text-slate-500">Total:</span>{" "}
+                    <span className="font-mono-num font-semibold text-white">
+                      ₹{trade.totalAmount?.toFixed(2)}
+                    </span>
                   </p>
                 </div>
               </div>

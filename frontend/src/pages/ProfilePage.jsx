@@ -9,10 +9,6 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    fetchProfileData();
-  }, []);
-
   const fetchProfileData = async () => {
     try {
       setLoading(true);
@@ -25,169 +21,161 @@ export default function ProfilePage() {
         api.get("/trades/my-trades"),
       ]);
 
-      const walletRes = results[0];
-      const holdingsRes = results[1];
-      const ordersRes = results[2];
-      const tradesRes = results[3];
+      if (results[0].status === "fulfilled") setWallet(results[0].value.data);
+      if (results[1].status === "fulfilled") setHoldings(results[1].value.data || []);
+      if (results[2].status === "fulfilled") setOrders(results[2].value.data.orders || []);
+      if (results[3].status === "fulfilled") setTrades(results[3].value.data.trades || []);
 
-      if (walletRes.status === "fulfilled") {
-        setWallet(walletRes.value.data);
-      }
-
-      if (holdingsRes.status === "fulfilled") {
-        setHoldings(holdingsRes.value.data || []);
-      }
-
-      if (ordersRes.status === "fulfilled") {
-        setOrders(ordersRes.value.data.orders || []);
-      }
-
-      if (tradesRes.status === "fulfilled") {
-        setTrades(tradesRes.value.data.trades || []);
-      }
-
-      if (results.every(r => r.status === "rejected")) {
+      if (results.every((r) => r.status === "rejected")) {
         setError("Failed to load profile data");
       }
-    } catch (err) {
+    } catch {
       setError("Something went wrong");
     } finally {
       setLoading(false);
     }
   };
 
-  // ✅ Optimized calculations
-  const holdingsValue = useMemo(() => {
-    return holdings.reduce(
-      (sum, h) => sum + (h.quantity || 0) * (h.avgPrice || 0),
-      0
-    );
-  }, [holdings]);
+  useEffect(() => {
+    void fetchProfileData();
+  }, []);
 
-  const portfolioValue = useMemo(() => {
-    return (wallet?.balance || 0) + holdingsValue;
-  }, [wallet, holdingsValue]);
+  const holdingsValue = useMemo(
+    () =>
+      holdings.reduce(
+        (sum, h) => sum + (h.quantity || 0) * (h.avgPrice || 0),
+        0
+      ),
+    [holdings]
+  );
 
-  const openOrdersCount = useMemo(() => {
-    return orders.filter(
-      (o) =>
-        o.status === "OPEN" ||
-        o.status === "PARTIALLY_FILLED"
-    ).length;
-  }, [orders]);
+  const portfolioValue = useMemo(
+    () => (wallet?.balance || 0) + holdingsValue,
+    [wallet, holdingsValue]
+  );
+
+  const openOrdersCount = useMemo(
+    () =>
+      orders.filter(
+        (o) => o.status === "OPEN" || o.status === "PARTIALLY_FILLED"
+      ).length,
+    [orders]
+  );
 
   if (loading) {
     return (
-      <div className="max-w-7xl mx-auto p-8">
-        Loading profile...
+      <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-8 text-slate-400 text-sm">
+        Loading portfolio...
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="max-w-7xl mx-auto p-8 text-red-500">
+      <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-8 text-rose-400 text-sm">
         {error}
       </div>
     );
   }
 
   return (
-    <div className="max-w-7xl mx-auto p-8">
-      <h1 className="text-4xl font-bold mb-8">
-        Profile
-      </h1>
-
-      {/* Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-
-        <Card title="Wallet Balance">
-          ₹{(wallet?.balance || 0).toLocaleString()}
-        </Card>
-
-        <Card title="Holdings Value">
-          ₹{holdingsValue.toLocaleString()}
-        </Card>
-
-        <Card title="Portfolio Value" highlight>
-          ₹{portfolioValue.toLocaleString()}
-        </Card>
-
-        <Card title="Stocks Owned">
-          {holdings.length}
-        </Card>
+    <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-6 space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-white tracking-tight">
+          Portfolio Overview
+        </h1>
+        <p className="text-xs text-slate-400">
+          Account valuation, equity allocation, and trading activity summary
+        </p>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+      {/* Overview */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard title="Wallet Balance">
+          ₹{(wallet?.balance || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+        </StatCard>
+        <StatCard title="Holdings Value">
+          ₹{holdingsValue.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+        </StatCard>
+        <StatCard title="Total Portfolio Value" highlight>
+          ₹{portfolioValue.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+        </StatCard>
+        <StatCard title="Assets Held">{holdings.length}</StatCard>
+      </div>
 
-        <Card title="Total Orders">
-          {orders.length}
-        </Card>
-
-        <Card title="Executed Trades">
-          {trades.length}
-        </Card>
-
-        <Card title="Open Orders">
-          {openOrdersCount}
-        </Card>
+      {/* Activity Stats */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <StatCard title="Total Orders">{orders.length}</StatCard>
+        <StatCard title="Executed Trades">{trades.length}</StatCard>
+        <StatCard title="Active Open Orders">{openOrdersCount}</StatCard>
       </div>
 
       {/* Holdings Table */}
-      <div className="bg-white rounded-xl shadow">
-        <div className="p-6 border-b">
-          <h2 className="text-2xl font-bold">
+      <div className="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
             Current Holdings
           </h2>
+          <span className="text-xs text-slate-500 font-mono-num">
+            {holdings.length} positions
+          </span>
         </div>
 
         {holdings.length === 0 ? (
-          <div className="p-6 text-slate-500">
+          <div className="p-8 text-center text-sm text-slate-400">
             No holdings found.
           </div>
         ) : (
-          <table className="w-full">
-            <thead className="bg-slate-50">
-              <tr>
-                <th className="p-4 text-left">Symbol</th>
-                <th className="p-4 text-left">Quantity</th>
-                <th className="p-4 text-left">Avg Price</th>
-                <th className="p-4 text-left">Value</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {holdings.map((h) => (
-                <tr key={h._id} className="border-t">
-                  <td className="p-4 font-medium">
-                    {h.symbol}
-                  </td>
-                  <td className="p-4">
-                    {h.quantity}
-                  </td>
-                  <td className="p-4">
-                    ₹{h.avgPrice}
-                  </td>
-                  <td className="p-4 font-semibold">
-                    ₹{(h.quantity * h.avgPrice).toLocaleString()}
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-950/70 border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                <tr>
+                  <th className="p-4 text-left font-medium">Symbol</th>
+                  <th className="p-4 text-right font-medium">Quantity</th>
+                  <th className="p-4 text-right font-medium">Avg Cost</th>
+                  <th className="p-4 text-right font-medium">Position Value</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+
+              <tbody className="divide-y divide-slate-800/60">
+                {holdings.map((h) => (
+                  <tr key={h._id} className="hover:bg-slate-800/40 transition">
+                    <td className="p-4 font-semibold text-white">{h.symbol}</td>
+                    <td className="p-4 text-right font-mono-num text-slate-200">
+                      {h.quantity}
+                    </td>
+                    <td className="p-4 text-right font-mono-num text-slate-400">
+                      ₹{Number(h.avgPrice).toFixed(2)}
+                    </td>
+                    <td className="p-4 text-right font-mono-num font-semibold text-emerald-400">
+                      ₹{(h.quantity * h.avgPrice).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>
   );
 }
 
-/* Reusable Card */
-function Card({ title, children, highlight }) {
+function StatCard({ title, children, highlight }) {
   return (
-    <div className={`bg-white rounded-xl shadow p-6 ${highlight ? "border-2 border-green-500" : ""}`}>
-      <p className="text-slate-500 text-sm">{title}</p>
-      <h2 className="text-3xl font-bold mt-2">
+    <div
+      className={`bg-slate-900/90 rounded-2xl p-5 shadow-xl border ${
+        highlight
+          ? "border-emerald-500/40 bg-gradient-to-br from-slate-900 to-emerald-950/20"
+          : "border-slate-800/80"
+      }`}
+    >
+      <p className="text-xs uppercase tracking-wider text-slate-400">{title}</p>
+      <h2
+        className={`text-2xl font-bold font-mono-num mt-2 ${
+          highlight ? "text-emerald-400" : "text-white"
+        }`}
+      >
         {children}
       </h2>
     </div>

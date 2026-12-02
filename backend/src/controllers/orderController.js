@@ -3,138 +3,104 @@ const { matchOrder } = require("../services/matchingEngine");
 const { getIO } = require("../socket/socket");
 const Wallet = require("../models/Wallet");
 const Holding = require("../models/Holding");
-const {removeOrder} = require("../services/OrderBook")
+const { removeOrder, getSortedOrders } = require("../services/OrderBook");
+
 exports.placeOrder = async (req, res) => {
   try {
-    const {
-      symbol,
-      type,
-      price,
-      quantity,
-    } = req.body;
+    const { symbol, type, price, quantity } = req.body;
 
-    if (
-      !symbol ||
-      !type ||
-      !price ||
-      !quantity
-    ) {
+    if (!symbol || !type || price === undefined || quantity === undefined) {
       return res.status(400).json({
         success: false,
-        message:
-          "Missing required fields",
+        message: "Missing required fields",
+      });
+    }
+
+    const normalizedSymbol = String(symbol).trim().toUpperCase();
+    const numericPrice = Number(price);
+    const numericQty = Number(quantity);
+
+    if (!normalizedSymbol || !["BUY", "SELL"].includes(type)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid symbol or order type",
       });
     }
 
     if (
-      !["BUY", "SELL"].includes(
-        type
-      )
+      !Number.isFinite(numericPrice) ||
+      numericPrice <= 0 ||
+      !Number.isInteger(numericQty) ||
+      numericQty < 1
     ) {
       return res.status(400).json({
         success: false,
-        message:
-          "Invalid order type",
+        message: "Price must be > 0 and quantity must be a positive integer",
       });
     }
-
-  
 
     if (type === "BUY") {
-      const wallet =
-        await Wallet.findOne({
-          userId: req.user.id,
-        });
+      const wallet = await Wallet.findOne({ userId: req.user.id }).lean();
+      const requiredAmount = numericPrice * numericQty;
 
-      const requiredAmount =
-        price * quantity;
-
-      if (
-        !wallet ||
-        wallet.balance <
-          requiredAmount
-      ) {
+      if (!wallet || wallet.balance < requiredAmount) {
         return res.status(400).json({
           success: false,
-          message:
-            "Insufficient balance",
+          message: "Insufficient balance",
         });
       }
     }
-
-  
 
     if (type === "SELL") {
-      const holding =
-        await Holding.findOne({
-          userId: req.user.id,
-          symbol:
-            symbol.toUpperCase(),
-        });
+      const holding = await Holding.findOne({
+        userId: req.user.id,
+        symbol: normalizedSymbol,
+      }).lean();
 
-      if (
-        !holding ||
-        holding.quantity <
-          quantity
-      ) {
+      if (!holding || holding.quantity < numericQty) {
         return res.status(400).json({
           success: false,
-          message:
-            "Insufficient holdings",
+          message: "Insufficient holdings",
         });
       }
     }
 
-    // ======================
-    // CREATE ORDER
-    // ======================
+    const order = await Order.create({
+      userId: req.user.id,
+      symbol: normalizedSymbol,
+      type,
+      price: numericPrice,
+      quantity: numericQty,
+      remainingQty: numericQty,
+      status: "OPEN",
+    });
 
-    const order =
-      await Order.create({
-        userId: req.user.id,
-        symbol:
-          symbol.toUpperCase(),
-        type,
-        price,
-        quantity,
-        remainingQty:
-          quantity,
-        status: "OPEN",
-      });
-      getIO().emit("newOrder",order);
-    setImmediate(() => {
-  matchOrder(order);
-});
+    const io = getIO();
+    if (io) {
+      io.emit("newOrder", order);
+    }
 
-    const updatedOrder =
-      await Order.findById(
-        order._id
-      );
+    const { order: matchedOrder, trades } = await matchOrder(order);
 
     return res.status(201).json({
       success: true,
-      order: updatedOrder,
+      order: matchedOrder,
+      tradesExecuted: trades.length,
     });
   } catch (err) {
     console.error(err);
-
     return res.status(500).json({
       success: false,
-      message:
-        "Order placement failed",
+      message: "Order placement failed",
     });
   }
 };
 
-
- 
 exports.getUserOrders = async (req, res) => {
   try {
-    const orders = await Order.find({
-      userId: req.user.id,
-    }).sort({
-      createdAt: -1,
-    });
+    const orders = await Order.find({ userId: req.user.id })
+      .sort({ createdAt: -1 })
+      .lean();
 
     return res.json({
       success: true,
@@ -148,28 +114,30 @@ exports.getUserOrders = async (req, res) => {
   }
 };
 
-
 exports.getOrderBook = async (req, res) => {
   try {
-    const buyOrders = await Order.find({
-      type: "BUY",
-      status: {
-        $in: ["OPEN", "PARTIALLY_FILLED"],
-      },
-    }).sort({
-      price: -1,
-      createdAt: 1,
-    });
+    const symbolFilter = req.query.symbol
+      ? { symbol: String(req.query.symbol).trim().toUpperCase() }
+      : {};
 
-    const sellOrders = await Order.find({
-      type: "SELL",
-      status: {
-        $in: ["OPEN", "PARTIALLY_FILLED"],
-      },
-    }).sort({
-      price: 1,
-      createdAt: 1,
-    });
+    const [buyOrders, sellOrders] = await Promise.all([
+      Order.find({
+        ...symbolFilter,
+        type: "BUY",
+        status: { $in: ["OPEN", "PARTIALLY_FILLED"] },
+      })
+        .sort({ price: -1, createdAt: 1 })
+        .limit(100)
+        .lean(),
+      Order.find({
+        ...symbolFilter,
+        type: "SELL",
+        status: { $in: ["OPEN", "PARTIALLY_FILLED"] },
+      })
+        .sort({ price: 1, createdAt: 1 })
+        .limit(100)
+        .lean(),
+    ]);
 
     return res.json({
       success: true,
@@ -186,7 +154,7 @@ exports.getOrderBook = async (req, res) => {
 
 exports.cancelOrder = async (req, res) => {
   try {
-    const userId = req.user._id;
+    const userId = req.user.id;
     const { orderId } = req.params;
 
     const order = await Order.findOne({
@@ -215,7 +183,19 @@ exports.cancelOrder = async (req, res) => {
 
     await order.save();
     removeOrder(order.symbol, order._id);
+
+    const io = getIO();
+    if (io) {
+      const { buyOrders, sellOrders } = getSortedOrders(order.symbol);
+      io.emit("orderBookUpdated", {
+        symbol: order.symbol,
+        buyOrders,
+        sellOrders,
+      });
+    }
+
     return res.json({
+      success: true,
       message: "Order cancelled successfully",
       order,
     });
@@ -225,10 +205,9 @@ exports.cancelOrder = async (req, res) => {
   }
 };
 
-
 exports.getOrderById = async (req, res) => {
   try {
-    const order = await Order.findById(req.params.id);
+    const order = await Order.findById(req.params.id).lean();
 
     if (!order) {
       return res.status(404).json({

@@ -54,4 +54,8 @@ const orderSchema = new mongoose.Schema(
   }
 );
 
+orderSchema.index({ symbol: 1, status: 1, type: 1, price: -1, createdAt: 1 });
+orderSchema.index({ userId: 1, createdAt: -1 });
+orderSchema.index({ status: 1, type: 1, price: 1, createdAt: 1 });
+
 module.exports = mongoose.model("Order", orderSchema);

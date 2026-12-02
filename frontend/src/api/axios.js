@@ -41,10 +41,10 @@ api.interceptors.response.use(
         originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
 
         return api(originalRequest);
-      } catch (err) {
+      } catch {
         // refresh token also expired → logout user
         localStorage.removeItem("accessToken");
-        window.location.href = "/login";
+        window.location.href = "/";
       }
     }
 

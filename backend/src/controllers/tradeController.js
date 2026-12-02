@@ -7,7 +7,8 @@ exports.getTrades = async (req, res) => {
   try {
     const trades = await Trade.find()
       .sort({ createdAt: -1 })
-      .limit(100);
+      .limit(100)
+      .lean();
 
     return res.json({
       success: true,
@@ -33,9 +34,11 @@ exports.getMyTrades = async (req, res) => {
         { buyerId: req.user.id },
         { sellerId: req.user.id },
       ],
-    }).sort({
-      createdAt: -1,
-    });
+    })
+      .sort({
+        createdAt: -1,
+      })
+      .lean();
 
     return res.json({
       success: true,

@@ -39,4 +39,9 @@ const tradeSchema = new mongoose.Schema(
   }
 );
 
+tradeSchema.index({ createdAt: -1 });
+tradeSchema.index({ symbol: 1, createdAt: -1 });
+tradeSchema.index({ buyerId: 1, createdAt: -1 });
+tradeSchema.index({ sellerId: 1, createdAt: -1 });
+
 module.exports = mongoose.model("Trade", tradeSchema);

@@ -5,61 +5,43 @@ const Trade = require("../models/Trade");
 
 const getWallet = async (req, res) => {
   try {
-    const wallet = await Wallet.findOne({
-      userId: req.user.id,
-    });
-
+    const wallet = await Wallet.findOne({ userId: req.user.id }).lean();
     res.status(200).json(wallet);
   } catch (err) {
-    res.status(500).json({
-      message: err.message,
-    });
+    res.status(500).json({ message: err.message });
   }
 };
 
 const getHoldings = async (req, res) => {
   try {
-    const holdings = await Holding.find({
-      userId: req.user.id,
-    });
-
+    const holdings = await Holding.find({ userId: req.user.id }).lean();
     res.status(200).json(holdings);
   } catch (err) {
-    res.status(500).json({
-      message: err.message,
-    });
+    res.status(500).json({ message: err.message });
   }
 };
 
 const getOrders = async (req, res) => {
   try {
-    const orders = await Order.find({
-      userId: req.user.id,
-    }).sort({
-      createdAt: -1,
-    });
-
+    const orders = await Order.find({ userId: req.user.id })
+      .sort({ createdAt: -1 })
+      .lean();
     res.status(200).json(orders);
   } catch (err) {
-    res.status(500).json({
-      message: err.message,
-    });
+    res.status(500).json({ message: err.message });
   }
 };
 
 const getTrades = async (req, res) => {
   try {
     const trades = await Trade.find({
-      userId: req.user.id,
-    }).sort({
-      createdAt: -1,
-    });
-
+      $or: [{ buyerId: req.user.id }, { sellerId: req.user.id }],
+    })
+      .sort({ createdAt: -1 })
+      .lean();
     res.status(200).json(trades);
   } catch (err) {
-    res.status(500).json({
-      message: err.message,
-    });
+    res.status(500).json({ message: err.message });
   }
 };
 
